@@ -9,7 +9,7 @@ export const EMPLOYEES: Employee[] = [
   { id: '6', name: 'Sofia', avatar: 5 },
   { id: '7', name: 'Matheus', avatar: 6 },
   { id: '8', name: 'Joaquim', avatar: 7 },
-  { id: '9', name: 'Stephani', avatar: 8 },
+  { id: '9', name: 'Stephanie', avatar: 8 },
 ];
 
 export const MONTHLY_LIMIT = 15;
@@ -117,4 +117,44 @@ export function getStats(monthYear: string) {
 export function getAllMonths(): string[] {
   const data = loadData();
   return Object.keys(data.months).sort((a, b) => b.localeCompare(a));
+}
+
+// Retorna meses disponíveis para seleção: atual + todos com dados, sem duplicatas, ordenados
+export function getAvailableMonths(): string[] {
+  const current = getCurrentMonthYear();
+  const withData = getAllMonths();
+  const set = new Set([current, ...withData]);
+  return Array.from(set).sort((a, b) => b.localeCompare(a));
+}
+
+// Reseta um mês específico
+export function resetMonth(monthYear: string): void {
+  const data = loadData();
+  if (data.months[monthYear]) {
+    data.months[monthYear].redemptions = [];
+  }
+  saveData(data);
+}
+
+// Adiciona redemption em um mês específico
+export function addRedemptionToMonth(employeeId: string, monthYear: string): { success: boolean; message: string } {
+  const data = loadData();
+  if (!data.months[monthYear]) {
+    data.months[monthYear] = { monthYear, redemptions: [] };
+  }
+  const current = data.months[monthYear].redemptions.length;
+  if (current >= MONTHLY_LIMIT) {
+    return { success: false, message: 'Limite mensal de hambúrgueres atingido!' };
+  }
+  const employee = EMPLOYEES.find(e => e.id === employeeId);
+  if (!employee) return { success: false, message: 'Funcionário não encontrado.' };
+  data.months[monthYear].redemptions.push({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    employeeId,
+    employeeName: employee.name,
+    timestamp: Date.now(),
+    monthYear,
+  });
+  saveData(data);
+  return { success: true, message: `Hambúrguer registrado para ${employee.name}!` };
 }

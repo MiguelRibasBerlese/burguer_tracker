@@ -3,18 +3,24 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useAnimate } from 'framer-motion';
 import { RotateCcw, Users, TrendingUp, ShieldCheck, Calendar } from 'lucide-react';
 import {
-  EMPLOYEES, MONTHLY_LIMIT, addRedemption, formatMonthYear,
-  getCurrentMonthYear, getStats, resetCurrentMonth,
+  EMPLOYEES, MONTHLY_LIMIT, formatMonthYear,
+  getCurrentMonthYear, getStats, resetMonth,
+  getAvailableMonths, addRedemptionToMonth,
 } from '@/lib/store';
 import EmployeeCard from '@/components/EmployeeCard';
 import HistoryTable from '@/components/HistoryTable';
 import ProgressBar from '@/components/ProgressBar';
 import ResetModal from '@/components/ResetModal';
+import MonthSelector from '@/components/MonthSelector';
 import Toast, { useToast } from '@/components/Toast';
 import { Redemption } from '@/lib/types';
 
 export default function Home() {
+  const currentMonthYear = getCurrentMonthYear();
+
   const [tab, setTab] = useState<'employees' | 'history'>('employees');
+  const [selectedMonth, setSelectedMonth] = useState(currentMonthYear);
+  const [availableMonths, setAvailableMonths] = useState<string[]>([currentMonthYear]);
   const [stats, setStats] = useState({
     total: 0,
     remaining: MONTHLY_LIMIT,
@@ -23,12 +29,12 @@ export default function Home() {
   });
   const [showReset, setShowReset] = useState(false);
 
-  // Header scroll — manipula DOM direto, zero re-render
   const headerRef = useRef<HTMLElement>(null);
   const lastScrollY = useRef(0);
-
   const { toasts, addToast, removeToast } = useToast();
   const [logoScope, logoAnimate] = useAnimate();
+
+  const isCurrentMonth = selectedMonth === currentMonthYear;
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -37,37 +43,36 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [logoAnimate, logoScope]);
 
-  const monthYear = getCurrentMonthYear();
-  const refresh = () => setStats(getStats(monthYear));
+  const refresh = () => {
+    setStats(getStats(selectedMonth));
+    setAvailableMonths(getAvailableMonths());
+  };
 
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { refresh(); }, [selectedMonth]);
 
-  // Scroll handler sem setState — manipula style direto
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
-
     const onScroll = () => {
       const current = window.scrollY;
       const goingDown = current > lastScrollY.current && current > 60;
       header.style.transform = goingDown ? 'translateY(-100%)' : 'translateY(0)';
       lastScrollY.current = current;
     };
-
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   const handleRedeem = (employeeId: string) => {
-    const result = addRedemption(employeeId);
+    const result = addRedemptionToMonth(employeeId, selectedMonth);
     addToast(result.message, result.success ? 'success' : 'error');
     refresh();
   };
 
   const handleReset = () => {
-    resetCurrentMonth();
+    resetMonth(selectedMonth);
     setShowReset(false);
-    addToast('Mês resetado com sucesso!', 'info');
+    addToast(`${formatMonthYear(selectedMonth)} resetado!`, 'info');
     refresh();
   };
 
@@ -76,9 +81,9 @@ export default function Home() {
 
   const statCards = [
     { label: 'Disponíveis', value: stats.remaining, icon: <ShieldCheck size={18} />, color: availableColor },
-    { label: 'Usados',      value: stats.total,     icon: <TrendingUp size={18} />, color: '#a374f0' },
-    { label: 'Limite mensal', value: MONTHLY_LIMIT, icon: <Calendar size={18} />,   color: '#555' },
-    { label: 'Funcionários', value: EMPLOYEES.length, icon: <Users size={18} />,    color: '#555' },
+    { label: 'Usados',        value: stats.total,   icon: <TrendingUp size={18} />,  color: '#a374f0' },
+    { label: 'Limite mensal', value: MONTHLY_LIMIT, icon: <Calendar size={18} />,    color: '#555' },
+    { label: 'Funcionários',  value: EMPLOYEES.length, icon: <Users size={18} />,    color: '#555' },
   ];
 
   return (
@@ -87,7 +92,7 @@ export default function Home() {
       <div className="bg-orb bg-orb-1" />
       <div className="bg-orb bg-orb-2" />
 
-      {/* Header — CSS transition, sem Framer Motion no scroll */}
+      {/* Header */}
       <header
         ref={headerRef}
         style={{
@@ -100,8 +105,8 @@ export default function Home() {
           willChange: 'transform',
         }}
       >
-        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
             <span ref={logoScope} style={{ fontSize: 24, display: 'inline-block' }}>🍔</span>
             <span className="font-grotesk" style={{
               fontSize: 20, fontWeight: 700,
@@ -109,19 +114,15 @@ export default function Home() {
               WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
             }}>Burger Tracker</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              className="header-right-chip"
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6,
-                padding: '6px 14px', borderRadius: 999,
-                border: '1px solid rgba(133,71,228,0.35)',
-                fontSize: 13, color: '#a374f0', fontWeight: 500,
-              }}
-            >
-              <Calendar size={13} />
-              {formatMonthYear(monthYear)}
-            </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {/* Seletor de mês */}
+            <MonthSelector
+              months={availableMonths}
+              selected={selectedMonth}
+              onChange={setSelectedMonth}
+            />
+
             <motion.button
               whileHover={{ borderColor: 'rgba(133,71,228,0.6)', color: '#a374f0' }}
               onClick={() => setShowReset(true)}
@@ -134,7 +135,7 @@ export default function Home() {
               }}
             >
               <RotateCcw size={13} />
-              Resetar mês
+              <span className="header-right-chip">Resetar mês</span>
             </motion.button>
           </div>
         </div>
@@ -142,6 +143,38 @@ export default function Home() {
 
       {/* Main */}
       <main style={{ position: 'relative', zIndex: 1, maxWidth: 1200, margin: '0 auto', padding: '100px 24px 60px' }}>
+
+        {/* Aviso mês passado */}
+        <AnimatePresence>
+          {!isCurrentMonth && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              style={{
+                marginBottom: 20,
+                padding: '10px 16px', borderRadius: 10,
+                background: 'rgba(245,158,11,0.08)',
+                border: '1px solid rgba(245,158,11,0.25)',
+                color: '#f59e0b', fontSize: 13, fontWeight: 500,
+                display: 'flex', alignItems: 'center', gap: 8,
+              }}
+            >
+              📅 Visualizando <strong>{formatMonthYear(selectedMonth)}</strong> — registros serão adicionados neste mês.
+              <button
+                onClick={() => setSelectedMonth(currentMonthYear)}
+                style={{
+                  marginLeft: 'auto', fontSize: 12, color: '#f59e0b',
+                  background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.3)',
+                  borderRadius: 6, padding: '2px 8px', cursor: 'pointer', fontWeight: 600,
+                }}
+              >
+                Voltar ao atual
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Hero */}
         <div style={{ marginBottom: 40 }}>
@@ -156,9 +189,8 @@ export default function Home() {
               background: 'rgba(133,71,228,0.08)', marginBottom: 20,
             }}
           >
-            {/* Pulse dot — CSS puro */}
             <span className="pulse-dot" style={{ width: 8, height: 8, borderRadius: '50%', background: '#8547e4', display: 'inline-block' }} />
-            <span style={{ fontSize: 13, color: '#a374f0', fontWeight: 500 }}>{formatMonthYear(monthYear)}</span>
+            <span style={{ fontSize: 13, color: '#a374f0', fontWeight: 500 }}>{formatMonthYear(selectedMonth)}</span>
           </motion.div>
 
           <h1 className="font-grotesk" style={{ fontSize: 'clamp(32px,5vw,56px)', fontWeight: 700, lineHeight: 1.1, marginBottom: 14 }}>
@@ -235,7 +267,7 @@ export default function Home() {
             <button
               key={t.key}
               onClick={() => setTab(t.key as typeof tab)}
-              className={tab === t.key ? 'purple-btn' : 'tab-ghost-btn'}
+              className={tab === t.key ? 'purple-btn' : ''}
               style={{
                 padding: '10px 20px', borderRadius: 12, fontSize: 14, fontWeight: 600, cursor: 'pointer',
                 border: tab === t.key ? 'none' : '1px solid rgba(133,71,228,0.2)',
