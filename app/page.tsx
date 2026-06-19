@@ -22,11 +22,14 @@ export default function Home() {
     redemptions: [] as Redemption[],
   });
   const [showReset, setShowReset] = useState(false);
-  const [headerVisible, setHeaderVisible] = useState(true);
-  const lastScrollY = useRef(0);
-  const { toasts, addToast, removeToast } = useToast();
 
+  // Header scroll — manipula DOM direto, zero re-render
+  const headerRef = useRef<HTMLElement>(null);
+  const lastScrollY = useRef(0);
+
+  const { toasts, addToast, removeToast } = useToast();
   const [logoScope, logoAnimate] = useAnimate();
+
   useEffect(() => {
     const interval = setInterval(() => {
       logoAnimate(logoScope.current, { rotate: [0, -8, 8, -4, 4, 0] }, { duration: 0.6 });
@@ -39,12 +42,18 @@ export default function Home() {
 
   useEffect(() => { refresh(); }, []);
 
+  // Scroll handler sem setState — manipula style direto
   useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+
     const onScroll = () => {
       const current = window.scrollY;
-      setHeaderVisible(current < lastScrollY.current || current < 60);
+      const goingDown = current > lastScrollY.current && current > 60;
+      header.style.transform = goingDown ? 'translateY(-100%)' : 'translateY(0)';
       lastScrollY.current = current;
     };
+
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
@@ -66,30 +75,10 @@ export default function Home() {
     stats.remaining === 0 ? '#ef4444' : stats.remaining <= 3 ? '#f59e0b' : '#10b981';
 
   const statCards = [
-    {
-      label: 'Disponíveis',
-      value: stats.remaining,
-      icon: <ShieldCheck size={18} />,
-      color: availableColor,
-    },
-    {
-      label: 'Usados',
-      value: stats.total,
-      icon: <TrendingUp size={18} />,
-      color: '#a374f0',
-    },
-    {
-      label: 'Limite mensal',
-      value: MONTHLY_LIMIT,
-      icon: <Calendar size={18} />,
-      color: '#555',
-    },
-    {
-      label: 'Funcionários',
-      value: EMPLOYEES.length,
-      icon: <Users size={18} />,
-      color: '#555',
-    },
+    { label: 'Disponíveis', value: stats.remaining, icon: <ShieldCheck size={18} />, color: availableColor },
+    { label: 'Usados',      value: stats.total,     icon: <TrendingUp size={18} />, color: '#a374f0' },
+    { label: 'Limite mensal', value: MONTHLY_LIMIT, icon: <Calendar size={18} />,   color: '#555' },
+    { label: 'Funcionários', value: EMPLOYEES.length, icon: <Users size={18} />,    color: '#555' },
   ];
 
   return (
@@ -98,16 +87,17 @@ export default function Home() {
       <div className="bg-orb bg-orb-1" />
       <div className="bg-orb bg-orb-2" />
 
-      {/* Header */}
-      <motion.header
-        initial={{ y: -80, opacity: 0 }}
-        animate={{ y: headerVisible ? 0 : -80, opacity: headerVisible ? 1 : 0 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+      {/* Header — CSS transition, sem Framer Motion no scroll */}
+      <header
+        ref={headerRef}
         style={{
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
           backdropFilter: 'blur(12px)',
           background: 'rgba(8,8,8,0.85)',
           borderBottom: '1px solid rgba(133,71,228,0.15)',
+          transform: 'translateY(0)',
+          transition: 'transform 0.3s ease',
+          willChange: 'transform',
         }}
       >
         <div style={{ maxWidth: 1200, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -148,7 +138,7 @@ export default function Home() {
             </motion.button>
           </div>
         </div>
-      </motion.header>
+      </header>
 
       {/* Main */}
       <main style={{ position: 'relative', zIndex: 1, maxWidth: 1200, margin: '0 auto', padding: '100px 24px 60px' }}>
@@ -158,7 +148,7 @@ export default function Home() {
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
+            transition={{ delay: 0.1, duration: 0.4 }}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8,
               padding: '6px 14px', borderRadius: 999,
@@ -166,42 +156,34 @@ export default function Home() {
               background: 'rgba(133,71,228,0.08)', marginBottom: 20,
             }}
           >
-            <motion.span
-              animate={{ opacity: [1, 0.4, 1], scale: [1, 0.8, 1] }}
-              transition={{ duration: 1.5, repeat: Infinity }}
-              style={{ width: 8, height: 8, borderRadius: '50%', background: '#8547e4', display: 'inline-block' }}
-            />
+            {/* Pulse dot — CSS puro */}
+            <span className="pulse-dot" style={{ width: 8, height: 8, borderRadius: '50%', background: '#8547e4', display: 'inline-block' }} />
             <span style={{ fontSize: 13, color: '#a374f0', fontWeight: 500 }}>{formatMonthYear(monthYear)}</span>
           </motion.div>
 
-          <div style={{ overflow: 'hidden' }}>
-            <motion.h1
-              className="font-grotesk"
-              style={{ fontSize: 'clamp(32px,5vw,56px)', fontWeight: 700, lineHeight: 1.1, marginBottom: 14 }}
-            >
-              <motion.span
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.2, duration: 0.5 }}
-                style={{ color: '#fff', display: 'block' }}
-              >Controle de</motion.span>
-              <motion.span
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.32, duration: 0.5 }}
-                style={{
-                  background: 'linear-gradient(135deg, #8547e4, #c4a0f8)',
-                  WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-                  display: 'block',
-                }}
-              >Hambúrgueres</motion.span>
-            </motion.h1>
-          </div>
+          <h1 className="font-grotesk" style={{ fontSize: 'clamp(32px,5vw,56px)', fontWeight: 700, lineHeight: 1.1, marginBottom: 14 }}>
+            <motion.span
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ delay: 0.2, duration: 0.45 }}
+              style={{ color: '#fff', display: 'block' }}
+            >Controle de</motion.span>
+            <motion.span
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ delay: 0.3, duration: 0.45 }}
+              style={{
+                background: 'linear-gradient(135deg, #8547e4, #c4a0f8)',
+                WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
+                display: 'block',
+              }}
+            >Hambúrgueres</motion.span>
+          </h1>
 
           <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ delay: 0.45 }}
+            transition={{ delay: 0.4 }}
             style={{ color: '#555', fontSize: 15 }}
           >
             15 hambúrgueres por mês · 9 funcionários · Histórico completo preservado
@@ -213,9 +195,9 @@ export default function Home() {
           {statCards.map((s, i) => (
             <motion.div
               key={s.label}
-              initial={{ opacity: 0, scale: 0.9, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ delay: 0.5 + i * 0.07, duration: 0.4 }}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.45 + i * 0.07, duration: 0.35 }}
               className="glass-card"
               style={{ padding: 20 }}
             >
@@ -236,50 +218,43 @@ export default function Home() {
 
         {/* Progress bar */}
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.75 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.7, duration: 0.4 }}
           style={{ marginBottom: 32 }}
         >
           <ProgressBar total={stats.total} remaining={stats.remaining} />
         </motion.div>
 
         {/* Tabs */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.85 }}
-          style={{ display: 'flex', gap: 8, marginBottom: 24 }}
-        >
+        <div style={{ display: 'flex', gap: 8, marginBottom: 24 }}>
           {[
             { key: 'employees', label: '🧑‍💼 Funcionários' },
             { key: 'history',   label: '📋 Histórico' },
           ].map(t => (
-            <motion.button
+            <button
               key={t.key}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
               onClick={() => setTab(t.key as typeof tab)}
-              className={tab === t.key ? 'purple-btn' : ''}
+              className={tab === t.key ? 'purple-btn' : 'tab-ghost-btn'}
               style={{
                 padding: '10px 20px', borderRadius: 12, fontSize: 14, fontWeight: 600, cursor: 'pointer',
                 border: tab === t.key ? 'none' : '1px solid rgba(133,71,228,0.2)',
                 background: tab === t.key ? undefined : 'transparent',
                 color: tab === t.key ? 'white' : '#666',
               }}
-            >{t.label}</motion.button>
+            >{t.label}</button>
           ))}
-        </motion.div>
+        </div>
 
         {/* Tab content */}
         <AnimatePresence mode="wait">
           {tab === 'employees' && (
             <motion.div
               key="employees"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.25 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.2 }}
               className="employee-grid"
             >
               {EMPLOYEES.map((emp, i) => (
@@ -298,10 +273,10 @@ export default function Home() {
           {tab === 'history' && (
             <motion.div
               key="history"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.25 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.2 }}
               className="glass-card"
               style={{ padding: 0, overflow: 'hidden' }}
             >

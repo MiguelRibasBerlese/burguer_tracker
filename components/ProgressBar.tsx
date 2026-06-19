@@ -1,6 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useRef } from 'react';
 import { MONTHLY_LIMIT } from '@/lib/store';
 
 interface Props {
@@ -8,18 +7,27 @@ interface Props {
   remaining: number;
 }
 
+// Usa scaleX em vez de width — GPU only, zero layout/reflow
 export default function ProgressBar({ total, remaining }: Props) {
-  const [width, setWidth] = useState(0);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setWidth((total / MONTHLY_LIMIT) * 100);
-    }, 100);
-    return () => clearTimeout(t);
-  }, [total]);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const targetScale = Math.min(total / MONTHLY_LIMIT, 1);
 
   const color =
     remaining === 0 ? '#ef4444' : remaining <= 3 ? '#f59e0b' : '#8547e4';
+
+  useEffect(() => {
+    const el = fillRef.current;
+    if (!el) return;
+    // Força frame inicial em 0 antes de animar
+    el.style.transition = 'none';
+    el.style.transform = 'scaleX(0)';
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        el.style.transition = 'transform 1.2s cubic-bezier(0.34, 1.2, 0.64, 1), background-color 0.4s ease';
+        el.style.transform = `scaleX(${targetScale})`;
+      });
+    });
+  }, [targetScale]);
 
   return (
     <div className="glass-card" style={{ padding: '20px 24px' }}>
@@ -31,44 +39,34 @@ export default function ProgressBar({ total, remaining }: Props) {
       </div>
 
       <div className="progress-track">
-        <motion.div
-          className="progress-fill"
-          initial={{ width: 0 }}
-          animate={{ width: `${Math.min(width, 100)}%` }}
-          transition={{ duration: 1.2, ease: [0.34, 1.56, 0.64, 1] }}
-          style={{ background: color, position: 'relative', overflow: 'hidden' }}
+        <div
+          ref={fillRef}
+          style={{
+            height: '100%',
+            borderRadius: 999,
+            transformOrigin: 'left center',
+            transform: 'scaleX(0)',
+            backgroundColor: color,
+            position: 'relative',
+            overflow: 'hidden',
+            willChange: 'transform',
+          }}
         >
-          {/* Shimmer */}
-          <motion.div
-            style={{
-              position: 'absolute', inset: 0,
-              background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.25) 50%, transparent 100%)',
-            }}
-            animate={{ x: ['-100%', '200%'] }}
-            transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
-          />
-          {/* Dot */}
+          {/* Shimmer — CSS animation, zero JS */}
+          <div className="shimmer" />
           {total > 0 && <div className="progress-dot" />}
-        </motion.div>
+        </div>
       </div>
 
       {remaining === 0 && (
-        <motion.p
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          style={{ color: '#ef4444', fontSize: 13, marginTop: 10, fontWeight: 500 }}
-        >
+        <p style={{ color: '#ef4444', fontSize: 13, marginTop: 10, fontWeight: 500, animation: 'fadeIn 0.3s ease' }}>
           ⛔ Limite atingido! Nenhum registro disponível este mês.
-        </motion.p>
+        </p>
       )}
       {remaining > 0 && remaining <= 3 && (
-        <motion.p
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          style={{ color: '#f59e0b', fontSize: 13, marginTop: 10, fontWeight: 500 }}
-        >
+        <p style={{ color: '#f59e0b', fontSize: 13, marginTop: 10, fontWeight: 500, animation: 'fadeIn 0.3s ease' }}>
           ⚠️ Apenas {remaining} hambúrguer{remaining > 1 ? 'es' : ''} restante{remaining > 1 ? 's' : ''}!
-        </motion.p>
+        </p>
       )}
     </div>
   );
