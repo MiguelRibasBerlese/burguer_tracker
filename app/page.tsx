@@ -1,65 +1,327 @@
-import Image from "next/image";
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence, useAnimate } from 'framer-motion';
+import { RotateCcw, Users, TrendingUp, ShieldCheck, Calendar } from 'lucide-react';
+import {
+  EMPLOYEES, MONTHLY_LIMIT, addRedemption, formatMonthYear,
+  getCurrentMonthYear, getStats, resetCurrentMonth,
+} from '@/lib/store';
+import EmployeeCard from '@/components/EmployeeCard';
+import HistoryTable from '@/components/HistoryTable';
+import ProgressBar from '@/components/ProgressBar';
+import ResetModal from '@/components/ResetModal';
+import Toast, { useToast } from '@/components/Toast';
+import { Redemption } from '@/lib/types';
 
 export default function Home() {
+  const [tab, setTab] = useState<'employees' | 'history'>('employees');
+  const [stats, setStats] = useState({
+    total: 0,
+    remaining: MONTHLY_LIMIT,
+    byEmployee: {} as Record<string, number>,
+    redemptions: [] as Redemption[],
+  });
+  const [showReset, setShowReset] = useState(false);
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const lastScrollY = useRef(0);
+  const { toasts, addToast, removeToast } = useToast();
+
+  const [logoScope, logoAnimate] = useAnimate();
+  useEffect(() => {
+    const interval = setInterval(() => {
+      logoAnimate(logoScope.current, { rotate: [0, -8, 8, -4, 4, 0] }, { duration: 0.6 });
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [logoAnimate, logoScope]);
+
+  const monthYear = getCurrentMonthYear();
+  const refresh = () => setStats(getStats(monthYear));
+
+  useEffect(() => { refresh(); }, []);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const current = window.scrollY;
+      setHeaderVisible(current < lastScrollY.current || current < 60);
+      lastScrollY.current = current;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const handleRedeem = (employeeId: string) => {
+    const result = addRedemption(employeeId);
+    addToast(result.message, result.success ? 'success' : 'error');
+    refresh();
+  };
+
+  const handleReset = () => {
+    resetCurrentMonth();
+    setShowReset(false);
+    addToast('Mês resetado com sucesso!', 'info');
+    refresh();
+  };
+
+  const availableColor =
+    stats.remaining === 0 ? '#ef4444' : stats.remaining <= 3 ? '#f59e0b' : '#10b981';
+
+  const statCards = [
+    {
+      label: 'Disponíveis',
+      value: stats.remaining,
+      icon: <ShieldCheck size={18} />,
+      color: availableColor,
+    },
+    {
+      label: 'Usados',
+      value: stats.total,
+      icon: <TrendingUp size={18} />,
+      color: '#a374f0',
+    },
+    {
+      label: 'Limite mensal',
+      value: MONTHLY_LIMIT,
+      icon: <Calendar size={18} />,
+      color: '#555',
+    },
+    {
+      label: 'Funcionários',
+      value: EMPLOYEES.length,
+      icon: <Users size={18} />,
+      color: '#555',
+    },
+  ];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <>
+      <div className="grid-bg" />
+      <div className="bg-orb bg-orb-1" />
+      <div className="bg-orb bg-orb-2" />
+
+      {/* Header */}
+      <motion.header
+        initial={{ y: -80, opacity: 0 }}
+        animate={{ y: headerVisible ? 0 : -80, opacity: headerVisible ? 1 : 0 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+        style={{
+          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
+          backdropFilter: 'blur(12px)',
+          background: 'rgba(8,8,8,0.85)',
+          borderBottom: '1px solid rgba(133,71,228,0.15)',
+        }}
+      >
+        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span ref={logoScope} style={{ fontSize: 24, display: 'inline-block' }}>🍔</span>
+            <span className="font-grotesk" style={{
+              fontSize: 20, fontWeight: 700,
+              background: 'linear-gradient(90deg, #ffffff, #a374f0)',
+              WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
+            }}>Burger Tracker</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div
+              className="header-right-chip"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '6px 14px', borderRadius: 999,
+                border: '1px solid rgba(133,71,228,0.35)',
+                fontSize: 13, color: '#a374f0', fontWeight: 500,
+              }}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              <Calendar size={13} />
+              {formatMonthYear(monthYear)}
+            </div>
+            <motion.button
+              whileHover={{ borderColor: 'rgba(133,71,228,0.6)', color: '#a374f0' }}
+              onClick={() => setShowReset(true)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '6px 14px', borderRadius: 10,
+                border: '1px solid rgba(133,71,228,0.2)', background: 'transparent',
+                color: '#666', cursor: 'pointer', fontSize: 13, fontWeight: 500,
+                transition: 'color 0.2s',
+              }}
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              <RotateCcw size={13} />
+              Resetar mês
+            </motion.button>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+      </motion.header>
+
+      {/* Main */}
+      <main style={{ position: 'relative', zIndex: 1, maxWidth: 1200, margin: '0 auto', padding: '100px 24px 60px' }}>
+
+        {/* Hero */}
+        <div style={{ marginBottom: 40 }}>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8,
+              padding: '6px 14px', borderRadius: 999,
+              border: '1px solid rgba(133,71,228,0.35)',
+              background: 'rgba(133,71,228,0.08)', marginBottom: 20,
+            }}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+            <motion.span
+              animate={{ opacity: [1, 0.4, 1], scale: [1, 0.8, 1] }}
+              transition={{ duration: 1.5, repeat: Infinity }}
+              style={{ width: 8, height: 8, borderRadius: '50%', background: '#8547e4', display: 'inline-block' }}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <span style={{ fontSize: 13, color: '#a374f0', fontWeight: 500 }}>{formatMonthYear(monthYear)}</span>
+          </motion.div>
+
+          <div style={{ overflow: 'hidden' }}>
+            <motion.h1
+              className="font-grotesk"
+              style={{ fontSize: 'clamp(32px,5vw,56px)', fontWeight: 700, lineHeight: 1.1, marginBottom: 14 }}
+            >
+              <motion.span
+                initial={{ y: 20, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ delay: 0.2, duration: 0.5 }}
+                style={{ color: '#fff', display: 'block' }}
+              >Controle de</motion.span>
+              <motion.span
+                initial={{ y: 20, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ delay: 0.32, duration: 0.5 }}
+                style={{
+                  background: 'linear-gradient(135deg, #8547e4, #c4a0f8)',
+                  WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
+                  display: 'block',
+                }}
+              >Hambúrgueres</motion.span>
+            </motion.h1>
+          </div>
+
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.45 }}
+            style={{ color: '#555', fontSize: 15 }}
           >
-            Documentation
-          </a>
+            15 hambúrgueres por mês · 9 funcionários · Histórico completo preservado
+          </motion.p>
         </div>
+
+        {/* Stat cards */}
+        <div className="stats-grid">
+          {statCards.map((s, i) => (
+            <motion.div
+              key={s.label}
+              initial={{ opacity: 0, scale: 0.9, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ delay: 0.5 + i * 0.07, duration: 0.4 }}
+              className="glass-card"
+              style={{ padding: 20 }}
+            >
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                fontSize: 11, color: '#444', fontWeight: 600,
+                marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.06em',
+              }}>
+                <span style={{ color: s.color, opacity: 0.8 }}>{s.icon}</span>
+                {s.label}
+              </div>
+              <div className="font-grotesk" style={{ fontSize: 36, fontWeight: 700, color: s.color, lineHeight: 1 }}>
+                {s.value}
+              </div>
+            </motion.div>
+          ))}
+        </div>
+
+        {/* Progress bar */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.75 }}
+          style={{ marginBottom: 32 }}
+        >
+          <ProgressBar total={stats.total} remaining={stats.remaining} />
+        </motion.div>
+
+        {/* Tabs */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.85 }}
+          style={{ display: 'flex', gap: 8, marginBottom: 24 }}
+        >
+          {[
+            { key: 'employees', label: '🧑‍💼 Funcionários' },
+            { key: 'history',   label: '📋 Histórico' },
+          ].map(t => (
+            <motion.button
+              key={t.key}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => setTab(t.key as typeof tab)}
+              className={tab === t.key ? 'purple-btn' : ''}
+              style={{
+                padding: '10px 20px', borderRadius: 12, fontSize: 14, fontWeight: 600, cursor: 'pointer',
+                border: tab === t.key ? 'none' : '1px solid rgba(133,71,228,0.2)',
+                background: tab === t.key ? undefined : 'transparent',
+                color: tab === t.key ? 'white' : '#666',
+              }}
+            >{t.label}</motion.button>
+          ))}
+        </motion.div>
+
+        {/* Tab content */}
+        <AnimatePresence mode="wait">
+          {tab === 'employees' && (
+            <motion.div
+              key="employees"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              transition={{ duration: 0.25 }}
+              className="employee-grid"
+            >
+              {EMPLOYEES.map((emp, i) => (
+                <EmployeeCard
+                  key={emp.id}
+                  employee={emp}
+                  count={stats.byEmployee[emp.id] ?? 0}
+                  disabled={stats.remaining === 0}
+                  onRedeem={() => handleRedeem(emp.id)}
+                  index={i}
+                />
+              ))}
+            </motion.div>
+          )}
+
+          {tab === 'history' && (
+            <motion.div
+              key="history"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              transition={{ duration: 0.25 }}
+              className="glass-card"
+              style={{ padding: 0, overflow: 'hidden' }}
+            >
+              <HistoryTable redemptions={stats.redemptions} />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
-    </div>
+
+      <AnimatePresence>
+        {showReset && (
+          <ResetModal
+            currentCount={stats.total}
+            onConfirm={handleReset}
+            onClose={() => setShowReset(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <Toast toasts={toasts} onRemove={removeToast} />
+    </>
   );
 }
